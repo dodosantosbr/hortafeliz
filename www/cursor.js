@@ -27,7 +27,15 @@
     field = document.getElementById("field");
   if (!app || !field) return;
 
-  var CROPF = ["cenoura", "milho", "tomate", "morango", "abobora", "girassol"],
+  var CROPF = [
+      "cenoura",
+      "milho",
+      "tomate",
+      "morango",
+      "abobora",
+      "girassol",
+      "beterraba",
+    ],
     TREEF = ["laranjeira", "mangueira", "macieira"];
   var FILES = {
     mao: "ui/tool_mao.png",

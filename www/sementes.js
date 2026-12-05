@@ -16,6 +16,7 @@
     Laranjeira: "laranjeira",
     Mangueira: "mangueira",
     Macieira: "macieira",
+    Beterraba: "beterraba",
   };
 
   /* ---------- CSS ---------- */
@@ -94,6 +95,7 @@
     Laranjeira: "laranja",
     Mangueira: "manga",
     Macieira: "maca",
+    Beterraba: "beterraba",
   };
   function probe(name, cb) {
     var list = ["img/ui/" + name + "?v=" + V, "img/" + name + "?v=" + V];
