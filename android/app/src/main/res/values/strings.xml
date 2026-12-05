@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Horta Feliz</string>
+    <string name="title_activity_main">Horta Feliz</string>
+    <string name="package_name">com.douglas.hortafeliz</string>
+    <string name="custom_url_scheme">com.douglas.hortafeliz</string>
+</resources>

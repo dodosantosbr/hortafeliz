@@ -2,3 +2,8 @@ para_claude.txt
 cena.txt
 cena2.txt
 *.psd
+node_modules
+android/build
+android/app/build
+android/.gradle
+android/local.properties

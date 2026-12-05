@@ -14,6 +14,8 @@ var NUCLEO = [
   "mobile-ui.js",
   "img/fundo.png",
   "img/fundo_noite.png",
+  "img/fundo_natal.png",
+  "img/fundo_noite_natal.png",
   "pwa/icon-192.png",
   "pwa/icon-512.png",
   "ambiente.js",
