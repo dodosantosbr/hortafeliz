@@ -1,68 +1,103 @@
 /* ===========================================================
-   Roça Feliz - animais-mobile.js
-   Em telas pequenas (largura < 760 ou altura <= 520):
-   - GALINHEIRO: fica colado na ponta esquerda da horta, fora do lago,
-     dos cantos (HUD/botões), do espantalho, das casinhas e do curral.
-     (substitui o coop-fix.js: REMOVA o <script src="coop-fix.js">)
-   - cachorro, porco, burro, ovelha, cabra e pato: espalhados em espaços
-     livres, fora da horta, das casinhas, do curral, do galinheiro e das
-     barras de baixo, sem ficarem um em cima do outro. Limita o tamanho deles.
-   No computador não faz nada (volta tudo ao normal).
+   Roça Feliz - animais-mobile.js  (posições estáveis)
+   Em telas pequenas (largura < 760 ou altura <= 520, já descontado o zoom):
+   - GALINHEIRO: colado na ponta esquerda da horta, longe do curral, do
+     lago, dos cantos (HUD/botões), do espantalho e das casinhas.
+   - cachorro, porco, burro, ovelha, cabra e pato: cada um no espaço livre
+     mais perto do lugar original, FORA da horta, do curral, das casinhas, do
+     galinheiro e das barras de baixo. Se não couber, o bicho ENCOLHE.
+   No computador (ou com zoom do navegador) não faz nada: volta tudo ao normal.
 
-   Carregar DEPOIS de todos os outros (pode ser antes do menus-novos.js):
+   NOVO: a posição de cada bicho é calculada UMA vez e guardada em FRAÇÕES
+   da cena (x/largura, y/altura, largura/altura). Zoom, resize, barra do
+   navegador aparecendo/sumindo e cliques só REAPLICAM as frações: nada é
+   recalculado, então os bichos não trocam de lugar. Só recalcula:
+   - para um bicho NOVO (comprado): ele acha lugar sem mexer nos outros;
+   - se a horta crescer, o galinheiro/casinhas mudarem, ou a orientação
+     (retrato/paisagem) mudar de verdade.
+
+   Carregar DEPOIS de todos os outros:
      <script src="animais-mobile.js"></script>
-   Não usa nada do jogo além do HTML: #placed .pi[data-id], #tools, .tile,
-   .coop, .scare, #flock .cow.
    =========================================================== */
 (function () {
   "use strict";
+
+  /* ================= AJUSTES ================= */
   var IDS = ["cachorro", "porco", "burro", "ovelha", "cabra", "pato"];
-  var WANDER = {
-    cachorro: 1.5,
-    porco: 3,
-    burro: 4,
-    ovelha: 3,
-    cabra: 3,
-    pato: 4,
-  }; /* vw que cada um anda */
-  var MAXH = 0.13; /* largura máxima do bicho = altura da cena x este valor (telas normais) */
-  var MAXH_PEQ = 0.085; /* idem, para aparelhos pequenos (ex.: iPhone SE) */
-  var PEQ_LADO = 740; /* aparelho com o lado maior menor que isto (px) = pequeno */
-  var ESCALA_PEQ = 0.65; /* vaca, galinha e pintinho: escala em aparelhos pequenos */
+  var HOUSES = ["casinha_cachorro", "casinha_cabra"];
+  var COOP_SEL = "svg.coop, .coop";
   var SEL_ESCALA =
     "#flock .cow, .hen, .chick, .galinha, .pinto, .pintinho, .chicken";
-  function pequeno() {
-    return Math.max(window.innerWidth, window.innerHeight) < PEQ_LADO;
-  }
-  function escala(on) {
-    Array.prototype.forEach.call(
-      document.querySelectorAll(SEL_ESCALA),
-      function (el) {
-        if (on) {
-          el.style.setProperty("scale", String(ESCALA_PEQ), "important");
-          el.style.setProperty("transform-origin", "50% 100%", "important");
-          el.dataset.rfS = "1";
-        } else if (el.dataset.rfS) {
-          el.style.removeProperty("scale");
-          el.style.removeProperty("transform-origin");
-          delete el.dataset.rfS;
-        }
-      },
-    );
-  }
-  var HOUSES = ["casinha_cachorro", "casinha_cabra"];
-  var MAXHOUSE = 0.18; /* largura máxima da casinha = altura da cena x este valor */
+
+  /* Tamanho no celular: largura máx. = altura da cena x MAXH x fator do bicho.
+     Para deixar todos menores, diminua o MAXH; para um só, o fator dele. */
+  var MAXH = 0.12; /* celular normal (ex.: Galaxy, iPhone grande) */
+  var MAXH_PEQ = 0.085; /* aparelho pequeno (ex.: iPhone SE) */
+  var PEQ_LADO = 740; /* lado maior menor que isto (px) = aparelho pequeno */
+  var ESCALA_ANIMAL = {
+    cachorro: 0.85,
+    porco: 0.85,
+    burro: 1,
+    ovelha: 0.95,
+    cabra: 0.9,
+    pato: 0.65,
+  };
+  var ESC_MIN = 0.45; /* quanto o bicho pode encolher para caber (45%) */
+  var ESCALA_PEQ = 0.65; /* vaca, galinha e pintinho em aparelho pequeno */
+
+  /* folga lateral de cada bicho, em larguras dele (só o cachorro anda de lado) */
+  var FOLGA_LADO = { cachorro: 0.6 };
+  var FOLGA_PADRAO = 0.06;
+
+  var MAXHOUSE = 0.18; /* largura máx. da casinha = altura da cena x este valor */
+  var MAXHOUSE_PEQ = 0.12; /* idem, em aparelho pequeno (ex.: iPhone SE) */
   var COOP_GAP = 3; /* folga (px) entre o galinheiro e qualquer obstáculo */
-  var COOP_SEL = "svg.coop, .coop";
+  /* quanto puxar o galinheiro (e as galinhas junto) para a ESQUERDA, em
+     fração da largura da cena. 0 = como antes; 0.04 = ~30px num celular
+     de 800px. Aumente para ir mais à esquerda, diminua para voltar. */
+  var COOP_ESQ = 0.045;
+  var HORTA_ESC_PEQ = 0.8; /* horta: tamanho máx. em aparelho MUITO pequeno */
+  var HORTA_TOPO = 0.34; /* a horta não sobe acima desta fração da altura */
+  var HORTA_MIN = 0.5; /* a horta nunca encolhe abaixo disto */
+  var HORTA_GANHO = 0.9; /* só mexe na horta se precisar encolher mais que isso
+                            (celular grande: fica como o jogo desenha) */
+  var HORTA_SEL = ""; /* opcional: seletor CSS do elemento que contém a horta */
+  var TOPO_PEQ = 0.27; /* aparelho pequeno: bichos só abaixo desta fração da altura */
+  var HIST = 0.12; /* histerese retrato/paisagem (evita virar por 1px) */
 
   window.rfCoopMobile = true; /* avisa que este arquivo cuida do galinheiro */
 
-  function small() {
-    return window.innerWidth < 760 || window.innerHeight <= 520;
+  /* ================= TELA, IGNORANDO O ZOOM ================= */
+  var DPR0 = window.devicePixelRatio || 1;
+  function zk() {
+    return (window.devicePixelRatio || 1) / DPR0;
   }
+  function vw() {
+    return window.innerWidth * zk();
+  }
+  function vh() {
+    return window.innerHeight * zk();
+  }
+  function small() {
+    return vw() < 760 || vh() <= 520;
+  }
+  function pequeno() {
+    return Math.max(vw(), vh()) < PEQ_LADO;
+  }
+
+  /* ================= CACHE DAS POSIÇÕES ================= */
+  /* { base: assinatura do layout, paisagem: bool,
+       pos: { id: {fx, fy, fw} }, coop: {fx, fy} | null } */
+  var cache = null;
+
+  function folgaDe(id) {
+    return FOLGA_LADO[id] != null ? FOLGA_LADO[id] : FOLGA_PADRAO;
+  }
+
+  /* ================= GEOMETRIA ================= */
   function hit(a, b, m) {
     if (b.dia) {
-      /* losango (horta): menor |dx|/hw + |dy|/hh do retângulo até o centro */
+      /* losango (horta) */
       var nx = Math.min(Math.max(b.cx, a.l - m), a.r + m) - b.cx,
         ny = Math.min(Math.max(b.cy, a.t - m), a.b + m) - b.cy;
       return Math.abs(nx) / b.hw + Math.abs(ny) / b.hh < 1;
@@ -70,50 +105,72 @@
     return a.l < b.r + m && a.r > b.l - m && a.t < b.b + m && a.b > b.t - m;
   }
 
-  /* procura o lugar livre mais perto do ponto desejado (px.py) para cada bicho */
-  function pack(B, obst, items, pre) {
+  /* Acha o lugar livre mais perto do ponto desejado, em 3 fases:
+     1) livre de obstáculos E de outros bichos, encolhendo um pouco se precisar;
+     2) livre de obstáculos (pode encostar em outro bicho), encolhendo mais;
+     3) livre só do que é "duro" (horta, curral, HUD, galinheiro).
+     O bicho NUNCA é colocado dentro da horta ou do curral. */
+  function pack(B, hard, obst, items, pre) {
     var placed = (pre || []).slice(),
       out = {};
     items.forEach(function (it) {
       var res = null;
-      for (var tr = 0; tr < 4 && !res; tr++) {
-        var f = Math.pow(0.85, tr),
-          cw = it.w * f,
-          ch = it.h * f,
-          pad = it.pad,
-          bd = 1e18;
-        for (var y = B.t; y + ch <= B.b; y += 6) {
-          for (var x = B.l + pad; x + cw + pad <= B.r; x += 6) {
-            var rc = { l: x - pad, t: y, r: x + cw + pad, b: y + ch };
-            if (
-              obst.some(function (o) {
-                return hit(rc, o, 2);
-              })
-            )
-              continue;
-            if (
-              placed.some(function (o) {
-                return hit(rc, o, 2);
-              })
-            )
-              continue;
-            var d = (x - it.px) * (x - it.px) + (y - it.py) * (y - it.py);
-            if (d < bd) {
-              bd = d;
-              res = { x: x, y: y, w: cw, h: ch };
+      var fases = [
+        { lista: obst, juntos: true, n: 5 },
+        { lista: obst, juntos: false, n: 7 },
+        { lista: hard, juntos: false, n: 7 },
+      ];
+      fases.some(function (fz) {
+        for (var tr = 0; tr < fz.n; tr++) {
+          var f = Math.pow(0.88, tr);
+          if (f < ESC_MIN) break;
+          var cw = it.w * f,
+            ch = it.h * f,
+            pad = it.pad * f,
+            bd = 1e18,
+            best = null;
+          for (var y = B.t; y + ch <= B.b; y += 5) {
+            for (var x = B.l + pad; x + cw + pad <= B.r; x += 5) {
+              var rc = { l: x - pad, t: y, r: x + cw + pad, b: y + ch };
+              if (
+                fz.lista.some(function (o) {
+                  return hit(rc, o, 2);
+                })
+              )
+                continue;
+              if (
+                fz.juntos &&
+                placed.some(function (o) {
+                  return hit(rc, o, 2);
+                })
+              )
+                continue;
+              var d = (x - it.px) * (x - it.px) + (y - it.py) * (y - it.py);
+              if (d < bd) {
+                bd = d;
+                best = { x: x, y: y, w: cw, h: ch };
+              }
             }
           }
+          if (best) {
+            res = best;
+            return true;
+          }
         }
-      }
+        return false;
+      });
       if (!res) {
+        /* sem nenhum lugar: menor tamanho, encostado na borda de baixo */
+        var sw = it.w * ESC_MIN,
+          sh = it.h * ESC_MIN;
         res = {
           x: Math.min(
             Math.max(it.px, B.l + it.pad),
-            Math.max(B.l, B.r - it.w - it.pad),
+            Math.max(B.l, B.r - sw - it.pad),
           ),
-          y: Math.min(Math.max(it.py, B.t), Math.max(B.t, B.b - it.h)),
-          w: it.w,
-          h: it.h,
+          y: Math.max(B.t, B.b - sh),
+          w: sw,
+          h: sh,
         };
       }
       placed.push({
@@ -126,7 +183,9 @@
     });
     return out;
   }
-  /* cachorro: sempre colado na casinha (direita, esquerda ou embaixo), em lugar permitido */
+  window.rfPackAnimais = pack; /* só para teste */
+
+  /* cachorro: sempre colado na casinha (direita, esquerda ou embaixo) */
   function anchorDog(B, hard, casa, w, h, pad) {
     var c = [
       { x: casa.r + 3, y: casa.b - h },
@@ -157,23 +216,17 @@
   }
   window.rfAnchorDog = anchorDog; /* só para teste */
 
-  window.rfPackAnimais = pack; /* só para teste */
-
-  /* galinheiro: lugar livre mais perto da ponta esquerda da horta.
-     g = caixa da horta {l,t,r,b} (ou null); obst/hard já com a horta "apertada". */
+  /* galinheiro: lugar livre mais perto da ponta esquerda da horta */
   function placeCoop(B, obst, hard, g, cw, ch, pw, ph) {
-    var wx = g
-      ? g.l - cw - 6
-      : pw * 0.05; /* desejado: logo à esquerda da ponta */
-    var wy = g ? (g.t + g.b) / 2 - ch * 0.5 : ph * 0.5; /* na altura da ponta */
+    var wx = g ? g.l - cw - 6 - pw * COOP_ESQ : pw * 0.05;
+    var wy = g ? (g.t + g.b) / 2 - ch * 0.5 : ph * 0.5;
     var gcx = g ? (g.l + g.r) / 2 : pw / 2;
     function scan(list, needLeft) {
       var best = null,
         bd = 1e18;
       for (var y = B.t; y + ch <= B.b; y += 3) {
         for (var x = B.l; x + cw <= B.r; x += 3) {
-          if (needLeft && x + cw / 2 > gcx - 10)
-            continue; /* metade esquerda da horta */
+          if (needLeft && x + cw / 2 > gcx - 10) continue;
           var rc = { l: x, t: y, r: x + cw, b: y + ch };
           if (
             list.some(function (o) {
@@ -205,13 +258,13 @@
   }
   window.rfPlaceCoop = placeCoop; /* só para teste */
 
+  /* ================= DOM ================= */
   function get(id) {
     return document.querySelector('#placed .pi[data-id="' + id + '"]');
   }
   function getCoop() {
     return document.querySelector(COOP_SEL);
   }
-  /* elemento SVG não tem offsetParent: acha o ancestral posicionado "na mão" */
   function parentOf(el) {
     var p = el.offsetParent;
     if (p) return p;
@@ -230,6 +283,135 @@
     if (!c) return false;
     var r = c.getBoundingClientRect();
     return r.width > 2 && r.height > 2;
+  }
+  function escala(on) {
+    Array.prototype.forEach.call(
+      document.querySelectorAll(SEL_ESCALA),
+      function (el) {
+        if (on) {
+          el.style.setProperty("scale", String(ESCALA_PEQ), "important");
+          el.style.setProperty("transform-origin", "50% 100%", "important");
+          el.dataset.rfS = "1";
+        } else if (el.dataset.rfS) {
+          el.style.removeProperty("scale");
+          el.style.removeProperty("transform-origin");
+          delete el.dataset.rfS;
+        }
+      },
+    );
+  }
+  /* acha o elemento que contém TODOS os canteiros (e só a horta) */
+  var hortaEl = null;
+  function acharHorta() {
+    if (HORTA_SEL) return document.querySelector(HORTA_SEL);
+    var tiles = Array.prototype.slice.call(
+      document.querySelectorAll("#app .tile"),
+    );
+    if (!tiles.length) return null;
+    var a = tiles[0].parentElement;
+    while (
+      a &&
+      !tiles.every(function (t) {
+        return a.contains(t);
+      })
+    )
+      a = a.parentElement;
+    if (!a || a === document.body || a === document.documentElement)
+      return null;
+    var tb = document.getElementById("tools"),
+      pl = document.getElementById("placed");
+    /* seguro: não pode conter a barra, os bichos, nem ser a cena inteira */
+    if ((tb && a.contains(tb)) || (pl && (a === pl || a.contains(pl))))
+      return null;
+    var ref = pl || document.getElementById("app");
+    if (
+      ref &&
+      a.offsetWidth > ref.offsetWidth * 0.95 &&
+      a.offsetHeight > ref.offsetHeight * 0.95
+    )
+      return null;
+    return a;
+  }
+  /* tira o encolhimento da horta (para medir o tamanho natural) */
+  function hortaReset() {
+    if (hortaEl && document.contains(hortaEl)) {
+      hortaEl.style.removeProperty("scale");
+      hortaEl.style.removeProperty("translate");
+      hortaEl.style.removeProperty("transform-origin");
+      delete hortaEl.dataset.rfH;
+    }
+  }
+  /* retângulo (em px de tela) que envolve todos os canteiros */
+  function medirHorta() {
+    var L = 1e9,
+      T = 1e9,
+      R = -1e9,
+      Bt = -1e9;
+    Array.prototype.forEach.call(
+      document.querySelectorAll("#app .tile"),
+      function (t) {
+        var r = t.getBoundingClientRect();
+        if (!r.width) return;
+        L = Math.min(L, r.left);
+        T = Math.min(T, r.top);
+        R = Math.max(R, r.right);
+        Bt = Math.max(Bt, r.bottom);
+      },
+    );
+    return L < 1e9 ? { left: L, top: T, right: R, bottom: Bt } : null;
+  }
+  /* encolhe a horta (em volta do próprio centro) e sobe/desce o necessário
+     para ela caber entre a cabana e a barra de ferramentas, em qualquer
+     tamanho de celular. Mede o tamanho NATURAL, então não acumula. */
+  function hortaFit(pr, k, pw, ph, bottom) {
+    hortaReset();
+    if (!hortaEl || !document.contains(hortaEl)) hortaEl = acharHorta();
+    if (!hortaEl) return;
+    var m = medirHorta();
+    if (!m) return;
+    var gt = (m.top - pr.top) / k,
+      gb = (m.bottom - pr.top) / k,
+      gl = (m.left - pr.left) / k,
+      gr = (m.right - pr.left) / k;
+    var gh = gb - gt,
+      gw = gr - gl;
+    if (gh < 10 || gw < 10) return;
+    var topLimit = ph * HORTA_TOPO;
+    var smax = pequeno() ? HORTA_ESC_PEQ : 1;
+    var s = Math.min(smax, (bottom - topLimit) / gh, (pw * 0.56) / gw);
+    s = Math.max(HORTA_MIN, s);
+    dbg.horta = {
+      gh: Math.round(gh),
+      gw: Math.round(gw),
+      bottom: Math.round(bottom),
+      s: s,
+    };
+    if (s > HORTA_GANHO) {
+      /* já cabe: deixa como o jogo desenha */
+      hortaEl.dataset.rfH = "1";
+      return;
+    }
+    var cy = (gt + gb) / 2,
+      half = (s * gh) / 2;
+    var ty = Math.min(Math.max(cy, topLimit + half), bottom - half);
+    var dy = ty - cy;
+    /* origem da escala = centro da horta, em px do próprio elemento */
+    var hr = hortaEl.getBoundingClientRect(),
+      ke = (hortaEl.offsetWidth && hr.width / hortaEl.offsetWidth) || k;
+    var ox = ((m.left + m.right) / 2 - hr.left) / ke,
+      oy = ((m.top + m.bottom) / 2 - hr.top) / ke;
+    hortaEl.style.setProperty(
+      "transform-origin",
+      ox + "px " + oy + "px",
+      "important",
+    );
+    hortaEl.style.setProperty("scale", String(s), "important");
+    hortaEl.style.setProperty(
+      "translate",
+      "0px " + dy * (k / ke) + "px",
+      "important",
+    );
+    hortaEl.dataset.rfH = "1";
   }
   function saveOrig(el) {
     if (el.dataset.rfO) return;
@@ -268,7 +450,6 @@
     }
     put();
     for (var i = 0; i < 3; i++) {
-      /* confere onde ele realmente ficou e corrige (transform, margem, position) */
       var r = c.getBoundingClientRect(),
         dx = sx - r.left,
         dy = sy - r.top;
@@ -280,7 +461,54 @@
     c.dataset.rfX = c.style.left;
   }
 
+  /* ================= O TRABALHO ================= */
   var lastState = "";
+  var dbg =
+    {}; /* diagnóstico: no console, rode  copy(JSON.stringify(rfDebug()))  */
+  function nome(e) {
+    return e
+      ? e.tagName +
+          (e.id ? "#" + e.id : "") +
+          (e.className && e.className.baseVal === undefined
+            ? "." + String(e.className).replace(/\s+/g, ".")
+            : e.className && e.className.baseVal
+              ? "." + e.className.baseVal.replace(/\s+/g, ".")
+              : "")
+      : null;
+  }
+  window.rfDebug = function () {
+    var c = getCoop(),
+      cr = c && c.getBoundingClientRect();
+    return {
+      tela: {
+        vw: vw(),
+        vh: vh(),
+        zk: zk(),
+        small: small(),
+        pequeno: pequeno(),
+      },
+      horta: {
+        el: nome(hortaEl),
+        scale: hortaEl && hortaEl.style.scale,
+        translate: hortaEl && hortaEl.style.translate,
+        ancestrais: hortaEl && nome(hortaEl.parentElement),
+        info: dbg.horta,
+      },
+      galinheiro: {
+        el: nome(c),
+        pai: c && nome(c.parentElement),
+        offsetParent: c && nome(c.offsetParent),
+        rect: cr && [cr.left, cr.top, cr.right, cr.bottom].map(Math.round),
+        left: c && c.style.left,
+        top: c && c.style.top,
+        dentroDaHorta: !!(c && hortaEl && hortaEl.contains(c)),
+        calculo: dbg.coop,
+        cache: cache && cache.coop,
+      },
+      cena: dbg.cena,
+      cache: cache,
+    };
+  };
 
   function run() {
     if (/editar/.test(location.hash)) return;
@@ -294,10 +522,12 @@
       mov.forEach(restore);
       restoreCoop(coop);
       escala(false);
+      hortaReset();
       lastState = "";
       return;
     }
     escala(pequeno()); /* antes de medir os obstáculos */
+    hortaReset();
     if (!mov.length && !coop) return;
     mov.forEach(restore); /* mede sempre a partir do original */
 
@@ -320,7 +550,34 @@
       k = pr.width / P.offsetWidth || 1,
       pw = P.offsetWidth,
       ph = P.offsetHeight;
-    var capHouse = Math.max(44, ph * MAXHOUSE);
+
+    /* retrato/paisagem com histerese: perto do limite, mantém o que já era */
+    var ratio = pw / ph;
+    var paisagem = ratio >= 1.4;
+    if (cache && Math.abs(ratio - 1.4) < HIST) paisagem = cache.paisagem;
+
+    var coopOn = coopVisible(coop);
+    var tiles = document.querySelectorAll("#app .tile").length;
+
+    /* assinatura do layout (NÃO inclui tamanho de tela nem lista de bichos) */
+    var baseKey = [
+      paisagem ? 1 : 0,
+      pequeno() ? 1 : 0,
+      tiles,
+      coopOn ? 1 : 0,
+      houses
+        .map(function (h) {
+          return h.offsetWidth > 0 ? h.dataset.id : "";
+        })
+        .join(","),
+    ].join("|");
+    if (!cache || cache.base !== baseKey) {
+      cache = { base: baseKey, paisagem: paisagem, pos: {}, coop: null };
+    }
+
+    var capHouse = pequeno()
+      ? Math.max(32, ph * MAXHOUSE_PEQ)
+      : Math.max(44, ph * MAXHOUSE);
     houses.forEach(function (h) {
       if (h.offsetWidth > capHouse) {
         h.style.setProperty("width", Math.round(capHouse) + "px", "important");
@@ -343,15 +600,66 @@
       var tr = tb.getBoundingClientRect();
       if (tr.height) bottom = (tr.top - pr.top) / k - 6;
     }
-    var B = { l: 4, t: Math.max(58, ph * 0.12), r: pw - 4, b: bottom };
+    /* aparelho pequeno: não usa a faixa de cima (atrás de cerca/árvores) */
+    var topo = pequeno()
+      ? Math.max(58, ph * TOPO_PEQ)
+      : Math.max(58, ph * 0.12);
+    var B = { l: 4, t: topo, r: pw - 4, b: bottom };
 
-    /* obstáculos: horta, casinhas, curral, lago, cantos, vacas, espantalho */
+    /* horta: cabe entre a cabana e a barra, antes de medir qualquer obstáculo */
+    hortaFit(pr, k, pw, ph, bottom - ph * 0.1); /* 10%: fileira de botões */
+    /* assinatura da horta (em frações da cena): se ela mudou de verdade, tudo
+       que foi guardado (galinheiro, bichos, casinhas) foi calculado para outra
+       horta e precisa ser refeito UMA vez. Zoom não muda essas frações. */
+    var gm = medirHorta();
+    var gsig = gm
+      ? [
+          ((gm.left - pr.left) / k / pw) * 50,
+          ((gm.top - pr.top) / k / ph) * 50,
+          ((gm.right - pr.left) / k / pw) * 50,
+          ((gm.bottom - pr.top) / k / ph) * 50,
+        ]
+          .map(Math.round)
+          .join(",")
+      : "";
+    if (cache.gsig !== gsig) {
+      cache.pos = {};
+      cache.coop = null;
+      cache.gsig = gsig;
+    }
+    dbg.cena = {
+      pw: Math.round(pw),
+      ph: Math.round(ph),
+      k: k,
+      bottom: Math.round(bottom),
+    };
+
+    /* casinhas visíveis (também têm posição própria e guardada) */
+    var housesVis = houses.filter(function (h) {
+      return h.offsetWidth > 0 && h.offsetHeight >= 2;
+    });
+
+    /* ---------- tudo já calculado? só reaplica as frações ---------- */
+    var allCached =
+      animals.concat(housesVis).every(function (el) {
+        return cache.pos[el.dataset.id];
+      }) &&
+      (!coopOn || cache.coop);
+    if (allCached && (animals.length || coopOn || housesVis.length)) {
+      aplicar(animals.concat(housesVis), coop, coopOn, pr, k, pw, ph);
+      lastState = stateOf();
+      return;
+    }
+
+    /* obstáculos */
     var obst = [],
       hard = [];
     function addHard(o) {
       obst.push(o);
       hard.push(o);
     }
+
+    /* horta (losango) */
     var L = 1e9,
       T = 1e9,
       R = -1e9,
@@ -367,8 +675,8 @@
         Bt = Math.max(Bt, r.bottom);
       },
     );
-    var gard = null /* caixa da horta */,
-      gardObs = null; /* losango (folgado) da horta */
+    var gard = null,
+      gardObs = null;
     if (L < 1e9) {
       var fr = rel({ left: L, top: T, right: R, bottom: Bt });
       gard = fr;
@@ -376,21 +684,25 @@
         dia: true,
         cx: (fr.l + fr.r) / 2,
         cy: (fr.t + fr.b) / 2,
-        hw: ((fr.r - fr.l) / 2) * 1.08 + 8,
-        hh: ((fr.b - fr.t) / 2) * 1.12 + 10,
+        hw: ((fr.r - fr.l) / 2) * 1.12 + 18,
+        hh: ((fr.b - fr.t) / 2) * 1.14 + 12,
       };
       addHard(gardObs);
     }
-    /* curral: o cercado é desenhado no fundo (cerca ~ 68%-100% da largura, 29%-71% da altura);
-       também cobre a região das vacas, que serve para telas de outro formato */
-    if (pw / ph >= 1.4) {
-      addHard({ l: pw * 0.68, t: ph * 0.29, r: pw, b: ph * 0.71 }); /* curral */
-      addHard({ l: 0, t: ph * 0.1, r: pw * 0.37, b: ph * 0.46 }); /* lago */
-    }
-    /* cantos com botões/HUD: avatar e moedas, botão "?", botão da câmera */
+
+    /* curral (o cercado é desenhado no fundo) e lago */
+    var curral = paisagem
+      ? { l: pw * 0.66, t: ph * 0.25, r: pw, b: ph * 0.72 }
+      : { l: pw * 0.5, t: ph * 0.2, r: pw, b: ph * 0.5 };
+    addHard(curral);
+    if (paisagem) addHard({ l: 0, t: ph * 0.1, r: pw * 0.37, b: ph * 0.46 });
+
+    /* cantos com HUD/botões */
     addHard({ l: 0, t: 0, r: Math.min(190, pw * 0.3), b: 130 });
     addHard({ l: pw - 70, t: 0, r: pw, b: 100 });
     addHard({ l: pw - 70, t: ph - 110, r: pw, b: ph });
+
+    /* vacas (só entram no cálculo de um bicho NOVO; os já fixados não mudam) */
     var cl = 1e9,
       ct = 1e9,
       cr = -1e9,
@@ -407,12 +719,15 @@
       },
     );
     if (cl < 1e9) addHard({ l: cl - 24, t: ct - 24, r: cr + 24, b: cb + 24 });
+
+    /* casinhas, espantalho e demais itens (obstáculos "macios") */
     Array.prototype.forEach.call(
       document.querySelectorAll(
         "#placed .pi, svg.coop, .coop, #flock .cow, .scare, svg.house",
       ),
       function (el) {
         if (all.indexOf(el) >= 0) return;
+        if (houses.indexOf(el) >= 0) return; /* casinhas: posicionadas abaixo */
         if (coop && (el === coop || coop.contains(el) || el.contains(coop)))
           return; /* o galinheiro é posicionado abaixo */
         var r = el.getBoundingClientRect();
@@ -420,66 +735,138 @@
       },
     );
 
-    /* galinheiro: colado na ponta esquerda da horta */
-    if (coopVisible(coop)) {
+    /* galinheiro: colado na ponta esquerda da horta, nunca no curral */
+    if (coopOn) {
       var cbx = coop.getBoundingClientRect();
       var cw = cbx.width / k,
         ch = cbx.height / k;
-      var cObst = obst,
-        cHard = hard;
-      if (gardObs && gard) {
-        /* para o galinheiro a horta é um losango bem justo (ele fica colado) */
-        var tight = {
-          dia: true,
-          cx: gardObs.cx,
-          cy: gardObs.cy,
-          hw: (gard.r - gard.l) / 2 + 4,
-          hh: (gard.b - gard.t) / 2 + 4,
-        };
-        cObst = obst
-          .filter(function (o) {
-            return o !== gardObs;
-          })
-          .concat([tight]);
-        cHard = hard
-          .filter(function (o) {
-            return o !== gardObs;
-          })
-          .concat([tight]);
+      var cpx, cpy;
+      if (cache.coop) {
+        cpx = cache.coop.fx * pw;
+        cpy = cache.coop.fy * ph;
+      } else {
+        var cObst = obst,
+          cHard = hard;
+        if (gardObs && gard) {
+          var tight = {
+            dia: true,
+            cx: gardObs.cx,
+            cy: gardObs.cy,
+            hw: ((gard.r - gard.l) / 2) * 1.06 + 14,
+            hh: ((gard.b - gard.t) / 2) * 1.08 + 10,
+          };
+          cObst = obst
+            .filter(function (o) {
+              return o !== gardObs;
+            })
+            .concat([tight]);
+          cHard = hard
+            .filter(function (o) {
+              return o !== gardObs;
+            })
+            .concat([tight]);
+        }
+        /* curral ampliado só para o galinheiro: nem encostado na cerca */
+        var curralAmp = paisagem
+          ? { l: pw * 0.6, t: ph * 0.1, r: pw, b: ph * 0.76 }
+          : { l: pw * 0.45, t: ph * 0.1, r: pw, b: ph * 0.55 };
+        cObst = cObst.concat([curralAmp]);
+        cHard = cHard.concat([curralAmp]);
+        var cp = placeCoop(B, cObst, cHard, gard, cw, ch, pw, ph);
+        cpx = cp.x;
+        cpy = cp.y;
+        cache.coop = { fx: cpx / pw, fy: cpy / ph };
       }
-      var cp = placeCoop(B, cObst, cHard, gard, cw, ch, pw, ph);
-      setCoop(coop, pr.left + cp.x * k, pr.top + cp.y * k);
+      setCoop(coop, pr.left + cpx * k, pr.top + cpy * k);
       coop.dataset.rfC = "1";
-      addHard({
-        l: cp.x,
-        t: cp.y,
-        r: cp.x + cw,
-        b: cp.y + ch,
-      }); /* bichos desviam dele */
+      var rr = coop.getBoundingClientRect();
+      dbg.coop = {
+        alvo: [Math.round(cpx), Math.round(cpy)],
+        cw: Math.round(cw),
+        ch: Math.round(ch),
+        obtido: [
+          Math.round((rr.left - pr.left) / k),
+          Math.round((rr.top - pr.top) / k),
+        ],
+      };
+      addHard({ l: cpx, t: cpy, r: cpx + cw, b: cpy + ch });
     }
 
+    /* casinhas (cachorro e cabra): achadas FORA da horta, curral, galinheiro,
+       HUD e barras. Só a casinha nova é calculada; as demais ficam. */
+    var hRect = {};
+    var hItems = housesVis.map(function (h) {
+      return {
+        id: h.dataset.id,
+        el: h,
+        w: h.offsetWidth,
+        h: h.offsetHeight,
+        pad: 0,
+        px: h.offsetLeft,
+        py: h.offsetTop,
+      };
+    });
+    var hNovas = hItems.filter(function (it) {
+      return !cache.pos[it.id];
+    });
+    var hPre = hItems
+      .filter(function (it) {
+        return cache.pos[it.id];
+      })
+      .map(function (it) {
+        var c = cache.pos[it.id],
+          w = c.fw * ph;
+        return {
+          l: c.fx * pw,
+          t: c.fy * ph,
+          r: c.fx * pw + w,
+          b: c.fy * ph + it.h * (w / it.w || 1),
+        };
+      });
+    if (hNovas.length) {
+      var hp = pack(B, hard, obst, hNovas, hPre);
+      hNovas.forEach(function (it) {
+        var p = hp[it.id];
+        cache.pos[it.id] = { fx: p.x / pw, fy: p.y / ph, fw: p.w / ph };
+        if (it.id === "casinha_cachorro") delete cache.pos.cachorro;
+      });
+    }
+    hItems.forEach(function (it) {
+      var c = cache.pos[it.id],
+        w = c.fw * ph;
+      var r = {
+        l: c.fx * pw,
+        t: c.fy * ph,
+        r: c.fx * pw + w,
+        b: c.fy * ph + it.h * (w / it.w || 1),
+      };
+      hRect[it.id] = r;
+      obst.push(r); /* macio: o cachorro pode encostar nela */
+    });
+
     if (!animals.length) {
+      aplicar(housesVis, coop, false, pr, k, pw, ph);
       lastState = stateOf();
       return;
     }
 
-    /* tamanho (limitado) e ponto desejado de cada bicho */
-    var peq = Math.max(window.innerWidth, window.innerHeight) < PEQ_LADO;
-    var maxW = Math.max(peq ? 24 : 36, ph * (peq ? MAXH_PEQ : MAXH));
-    var casa = get("casinha_cachorro"),
-      casaR =
-        casa && casa.offsetWidth ? rel(casa.getBoundingClientRect()) : null;
+    /* tamanho (reduzido) e ponto desejado de cada bicho */
+    var peq = pequeno();
+    var baseW = ph * (peq ? MAXH_PEQ : MAXH);
+    var casaR = hRect.casinha_cachorro || null;
     var items = animals.map(function (el) {
-      var w = el.offsetWidth,
-        h = el.offsetHeight,
-        s = Math.min(1, maxW / w);
-      var id = el.dataset.id;
+      var id = el.dataset.id,
+        w = el.offsetWidth,
+        h = el.offsetHeight;
+      var maxW = Math.max(peq ? 22 : 30, baseW * (ESCALA_ANIMAL[id] || 1));
+      var s = Math.min(1, maxW / w),
+        fw = w * s;
       var it = {
         id: id,
         el: el,
-        w: w * s,
+        w: fw,
         h: h * s,
-        pad: ((WANDER[id] || 0) * pw) / 100,
+        pad: fw * folgaDe(id),
         px: el.offsetLeft,
         py: el.offsetTop,
       };
@@ -490,9 +877,28 @@
       return it;
     });
 
-    var pre = [],
-      dogPos = null;
-    var dogIt = items.filter(function (it) {
+    /* bichos que JÁ tinham lugar ficam onde estão; só os novos são calculados */
+    var fixos = items.filter(function (it) {
+      return cache.pos[it.id];
+    });
+    var novos = items.filter(function (it) {
+      return !cache.pos[it.id];
+    });
+
+    var pre = fixos.map(function (it) {
+      var c = cache.pos[it.id],
+        w = c.fw * ph,
+        pad = w * folgaDe(it.id);
+      return {
+        l: c.fx * pw - pad,
+        t: c.fy * ph,
+        r: c.fx * pw + w + pad,
+        b: c.fy * ph + it.h * (w / it.w || 1),
+      };
+    });
+
+    var dogPos = null;
+    var dogIt = novos.filter(function (it) {
       return it.id === "cachorro";
     })[0];
     if (dogIt && casaR) {
@@ -503,44 +909,60 @@
         r: dogPos.x + dogPos.w + dogIt.pad,
         b: dogPos.y + dogPos.h,
       });
-      items = items.filter(function (it) {
-        return it !== dogIt;
-      });
-      items.unshift(dogIt); /* para aplicar o estilo abaixo */
     }
     var pos = pack(
       B,
+      hard,
       obst,
-      items.filter(function (it) {
+      novos.filter(function (it) {
         return !(dogPos && it === dogIt);
       }),
       pre,
     );
     if (dogPos) pos.cachorro = dogPos;
-    items.forEach(function (it) {
-      var p = pos[it.id],
-        el = it.el;
-      el.style.setProperty("left", Math.round(p.x) + "px", "important");
-      el.style.setProperty("top", Math.round(p.y) + "px", "important");
-      el.style.setProperty("width", Math.round(p.w) + "px", "important");
-      el.dataset.rfX = el.style.left;
+
+    /* guarda em frações: a partir daqui o zoom não recalcula mais nada */
+    novos.forEach(function (it) {
+      var p = pos[it.id];
+      cache.pos[it.id] = { fx: p.x / pw, fy: p.y / ph, fw: p.w / ph };
     });
+
+    aplicar(animals.concat(housesVis), coop, coopOn, pr, k, pw, ph);
     lastState = stateOf();
   }
 
+  /* aplica as posições guardadas, escaladas para o tamanho atual da cena */
+  function aplicar(animals, coop, coopOn, pr, k, pw, ph) {
+    animals.forEach(function (el) {
+      var p = cache.pos[el.dataset.id];
+      if (!p) return;
+      el.style.setProperty("left", Math.round(p.fx * pw) + "px", "important");
+      el.style.setProperty("top", Math.round(p.fy * ph) + "px", "important");
+      el.style.setProperty("width", Math.round(p.fw * ph) + "px", "important");
+      el.dataset.rfX = el.style.left;
+    });
+    if (coopOn && coop && cache.coop) {
+      setCoop(
+        coop,
+        pr.left + cache.coop.fx * pw * k,
+        pr.top + cache.coop.fy * ph * k,
+      );
+      coop.dataset.rfC = "1";
+    }
+  }
+
+  /* estado "lógico" (sem tamanhos de tela): só muda se o jogo mudar de verdade */
   function stateOf() {
-    var P = document.getElementById("placed");
     var c = getCoop();
-    var cr = c ? c.getBoundingClientRect() : null;
     return (
-      IDS.filter(function (id) {
-        var e = get(id);
-        return e && e.offsetWidth > 0;
-      }).join(",") +
+      IDS.concat(HOUSES)
+        .filter(function (id) {
+          var e = get(id);
+          return e && e.offsetWidth > 0;
+        })
+        .join(",") +
       "|" +
-      (P ? P.offsetWidth + "x" + P.offsetHeight : "") +
-      "|" +
-      (cr ? Math.round(cr.width) + "x" + Math.round(cr.height) : "") +
+      (coopVisible(c) ? 1 : 0) +
       "|" +
       small()
     );
@@ -554,7 +976,7 @@
       Array.prototype.forEach.call(
         document.querySelectorAll(SEL_ESCALA),
         function (el) {
-          if (!el.dataset.rfS) redo = true; /* o jogo redesenhou */
+          if (!el.dataset.rfS) redo = true;
         },
       );
     }
@@ -563,6 +985,8 @@
       if (e && e.dataset.rfX && e.style.left !== e.dataset.rfX) redo = true;
       if (e && !e.dataset.rfO && e.offsetWidth > 0) redo = true;
     });
+    if (hortaEl && !hortaEl.dataset.rfH) redo = true;
+    if (hortaEl && !document.contains(hortaEl)) redo = true;
     var c = getCoop();
     if (coopVisible(c)) {
       if (!c.dataset.rfC) redo = true;
@@ -574,7 +998,7 @@
   var t = 0;
   function later() {
     clearTimeout(t);
-    t = setTimeout(run, 250);
+    t = setTimeout(run, 350);
   }
   window.addEventListener("load", function () {
     [200, 900, 2000, 4000].forEach(function (ms) {
@@ -582,9 +1006,12 @@
     });
   });
   window.addEventListener("resize", later);
-  window.addEventListener("orientationchange", later);
+  window.addEventListener("orientationchange", function () {
+    cache = null; /* girou o aparelho: recalcula uma vez */
+    later();
+  });
   document.addEventListener(
     "click",
     later,
-  ); /* comprou um animal/terreno: reorganiza */
+  ); /* comprou um animal: encaixa o novo */
 })();

@@ -19,7 +19,10 @@
   /* ================= AJUSTES ================= */
   var PORCO_PRICE = 300; /* preço do leitão (moedas) */
   var PORCO_LVL = 4; /* nível para liberar a compra */
-  var PORCO_MS = 10 * 60 * 1000; /* tempo para ficar adulto (10 min). Para testar: 20000 = 20 s */
+  var PORCO_MS =
+    60 *
+    60 *
+    1000; /* tempo para ficar adulto (1 hora). Para testar: 20000 = 20 s */
   var PORK_PRICE = 700; /* quanto vale 1 carne de porco no Armazém */
   var PORCO_XP = 30; /* XP ao recolher */
   var KID_SCALE = 0.55; /* tamanho do leitão (1 = tamanho adulto) */
@@ -141,7 +144,11 @@
       '</span></div><div class="acts"><button class="btn" data-act="buyporco"' +
       (has || lock ? " disabled" : "") +
       ">" +
-      (has ? "Comprado" : lock ? "Nível " + PORCO_LVL : PORCO_PRICE + " moedas") +
+      (has
+        ? "Comprado"
+        : lock
+          ? "Nível " + PORCO_LVL
+          : PORCO_PRICE + " moedas") +
       "</button></div></div>"
     );
   }

@@ -6,14 +6,15 @@
    4) Galinhas e pintinho perto do galinheiro.
    5) Vaca no meio do cercado.
    6) Falas automáticas dos bichos (balãozinho).
-   7) Lama embaixo do porco. */
+   7) Lama embaixo do porco.
+   A CABRA NÃO É TRATADA AQUI: animação, falas, z-index e tudo dela estão no cabra.js. */
 (function () {
   if (/editar/.test(location.hash)) return;
 
   /* ================= CONFIGURAÇÃO ================= */
   var REDUZ =
     window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var V = "5"; /* mude ao trocar um PNG (evita cache) */
+  var V = "6"; /* mude ao trocar um PNG (evita cache) */
   var DUR_PULO = 0.45;
   var PERTO_GALINHEIRO = false; /* false = não mexe na posição das galinhas/pintinho */
 
@@ -41,7 +42,6 @@
   var FALAS = {
     cachorro: ["Au au!"],
     porco: ["Óinc óinc!"],
-    cabra: ["Méééé!"],
     burro: ["Iiiaaa!"],
     ovelha: ["Béé!"],
     pato: ["Quá!"],
@@ -67,7 +67,6 @@
     pintinho: "bicar",
     pato: "bicar",
     porco: "farejar",
-    cabra: "pastar",
     burro: "pastar",
     ovelha: "pastar",
   };
@@ -91,7 +90,6 @@
     },
     pato: { parado: { n: 4, fps: 4 }, bicar: { n: 6, fps: 8, voltas: 3 } },
     porco: { parado: { n: 4, fps: 4 }, farejar: { n: 6, fps: 8, voltas: 3 } },
-    cabra: { parado: { n: 4, fps: 4 }, pastar: { n: 6, fps: 6, voltas: 3 } },
     burro: { parado: { n: 4, fps: 4 }, pastar: { n: 6, fps: 6, voltas: 3 } },
     ovelha: { parado: { n: 4, fps: 4 }, pastar: { n: 6, fps: 6, voltas: 3 } },
     ovelha_pelada: {
@@ -440,6 +438,7 @@
   /* ================= BICHOS DO #placed ================= */
   function prepara(el) {
     var id = el.dataset.id;
+    if (id === "cabra") return; /* a cabra é toda do cabra.js */
     if (!criaQuadros(el, id, true)) criaSimples(el, id);
     /* a lama entra DEPOIS, para a animação não confundir a lama com o porco */
     if (LAMA && id === "porco" && !el.querySelector(".lama")) {
@@ -685,16 +684,16 @@
       perto();
     }
     if (FALAS_AUTO) setTimeout(agendaFala, 4000);
-    /* bichos do #placed: o assets.js cria depois de carregar as imagens, então espera aparecerem */
-    var tentativas = 0,
-      espera = setInterval(function () {
-        tentativas++;
-        var els = document.querySelectorAll("#placed .pi");
-        if (els.length) {
-          clearInterval(espera);
-          Array.prototype.forEach.call(els, prepara);
-        } else if (tentativas > 60) clearInterval(espera);
-      }, 300);
+    /* bichos do #placed: prepara cada um uma vez, assim que a imagem aparece
+       (o assets.js cria depois, e o jogo pode recriar ao comprar) */
+    setInterval(function () {
+      document.querySelectorAll("#placed .pi").forEach(function (el) {
+        if (el.dataset.prep) return;
+        if (!el.querySelector("img:not(.lama),svg")) return;
+        el.dataset.prep = "1";
+        prepara(el);
+      });
+    }, 500);
     requestAnimationFrame(loop);
   });
 })();

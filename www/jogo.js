@@ -3339,7 +3339,7 @@ applyHouse();
     {
       id: "cabra",
       f: "animais/cabra.png",
-      d: [91, 57, 5],
+      d: [48, 68, 5],
       m: [80, 66, 12],
       wander: 3,
       say: "Méééé!",
@@ -3741,7 +3741,11 @@ applyHouse();
     el.classList.add("img");
   }
   function mode() {
-    return window.innerWidth >= 760 ? "d" : "m";
+    var toque = window.matchMedia && matchMedia("(pointer:coarse)").matches;
+    var w = toque
+      ? window.innerWidth
+      : Math.max(window.innerWidth, screen.width);
+    return w >= 760 ? "d" : "m";
   }
 
   /* ================= APLICA TUDO ================= */

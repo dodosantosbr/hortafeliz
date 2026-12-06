@@ -20,9 +20,9 @@
   var BURRO_PRICE = 500; /* preço do filhote (moedas) */
   var BURRO_LVL = 6; /* nível para liberar a compra */
   var BURRO_MS =
-    15 *
+    150 *
     60 *
-    1000; /* tempo para ficar adulto (15 min). Para testar: 20000 = 20 s */
+    1000; /* tempo para ficar adulto (2 h 30 min). Para testar: 20000 = 20 s */
   var MEAT_PRICE = 1200; /* quanto vale 1 carne no Armazém */
   var BURRO_XP = 50; /* XP ao recolher */
   var KID_SCALE = 0.55; /* tamanho do filhote (1 = tamanho adulto) */

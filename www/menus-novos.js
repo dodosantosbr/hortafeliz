@@ -440,6 +440,17 @@
         src: "img/carne_porco.png",
         e: "🥩",
       });
+    /* leite de cabra (cabra.js: S.leiteCabra, 200 moedas) */
+    if (S.leiteCabra)
+      groups.pro.push({
+        n: "Leite de cabra",
+        q: S.leiteCabra,
+        v: 200,
+        act: "sellleitecabra",
+        i: 0,
+        src: "img/prod_leite.png" /* provisório: troque por img/leite_cabra.png */,
+        e: "🥛",
+      });
     var total = 0;
     Object.keys(groups).forEach(function (k) {
       groups[k].forEach(function (x) {

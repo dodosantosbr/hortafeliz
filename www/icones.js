@@ -16,6 +16,7 @@
     Carne: ["carne", "carne", null],
     "Carne de porco": ["carne_porco", "carne_porco", null],
     Lã: ["caixote_la", "la", null],
+    Beterraba: ["caixote_beterraba", "beterraba", "beterraba"],
   };
   function tenta(lista, ok) {
     (function next(i) {

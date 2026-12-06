@@ -71,6 +71,7 @@
     "maca",
     "ovo",
     "leite",
+    "beterraba",
   ];
   /* nomes de arquivo alternativos (com acento) */
   var ALT = { maca: ["maçã", "maça"] };
@@ -85,6 +86,7 @@
     laranja: "laranjeira",
     manga: "mangueira",
     maca: "macieira",
+    beterraba: "beterraba",
   };
   var TRUCK_C = [
     "caminhao_painel.png",
